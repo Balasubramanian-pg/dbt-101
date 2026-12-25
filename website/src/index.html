@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>dbt-101 · Second Brain</title>
+    <meta
+      name="description"
+      content="A structured Second Brain study hub for dbt on Databricks — 7 modules, 40 chapters, interactive progress tracking, and instant search."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Afacad:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/avenir-next-cyr@1.0.0/index.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <!-- Top monochrome banner -->
+      <header class="site-header">
+        <div class="header-band">
+          <div class="container header-band-inner">
+            <a href="#/" class="brand-emblem" aria-label="dbt-101 Home">
+              <svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true">
+                <path
+                  d="M11 8c0 5.5 14 5.5 14 11s-14 5.5-14 11M25 8c0 5.5-14 5.5-14 11s14 5.5 14 11"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M12.5 11.5h11M14 19h8M12.5 26.5h11"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  opacity="0.7"
+                />
+              </svg>
+            </a>
+            <div class="header-meta">
+              <span class="header-stat" id="header-stat">7 Modules · 40 Chapters</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="container header-title-wrap">
+          <div class="brand-row">
+            <div>
+              <h1 class="brand-title"><a href="#/">DBT-101</a></h1>
+              <p class="brand-subtitle">DATABRICKS ANALYTICS ENGINEERING SECOND BRAIN</p>
+            </div>
+            <div class="overall-progress-pill" id="overall-progress">
+              <span class="overall-label">PROGRESS</span>
+              <span class="overall-value" id="overall-pct">0%</span>
+              <span class="overall-bar"><span class="overall-fill" id="overall-fill"></span></span>
+            </div>
+          </div>
+
+          <nav class="quick-nav" aria-label="Primary navigation">
+            <button type="button" class="nav-link is-active" data-nav="overview">
+              <span class="nav-dot">●</span> OVERVIEW
+            </button>
+            <button type="button" class="nav-link" data-nav="modules">
+              <span class="nav-dot">◉</span> MODULES
+            </button>
+            <button type="button" class="nav-link" data-nav="chapters">
+              <span class="nav-dot">▣</span> ALL CHAPTERS
+            </button>
+            <button type="button" class="nav-link" data-open-search>
+              <span class="nav-dot">⌕</span> SEARCH <kbd>⌘K</kbd>
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <!-- Main dynamic content outlet -->
+      <main id="app" class="container main-content" aria-live="polite">
+        <div class="loading-state">Loading your dbt-101 knowledge base…</div>
+      </main>
+
+      <footer class="container site-footer">
+        <span>dbt-101 · Built from Markdown via GitHub Actions</span>
+        <span class="footer-sep">·</span>
+        <a href="https://github.com/Balasubramanian-pg/dbt-101" target="_blank" rel="noreferrer">
+          Source Repository
+        </a>
+      </footer>
+    </div>
+
+    <!-- Native accessible search dialog -->
+    <dialog id="search-dialog" class="search-dialog" aria-label="Search curriculum">
+      <div class="search-shell">
+        <div class="search-input-row">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Search chapters, modules, or topics (e.g. incremental, Unity Catalog, DAG)…"
+            autocomplete="off"
+          />
+          <button type="button" class="search-close" id="search-close" aria-label="Close search">
+            Esc
+          </button>
+        </div>
+        <div class="search-results" id="search-results"></div>
+      </div>
+    </dialog>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
