@@ -45,21 +45,29 @@ const NUMBERED_RE = /^(\d+)\.?\s+(.+)$/;
 function slugify(str) {
   return str
     .toLowerCase()
-    .replace(/[`'"()[\]]/g, '')
+    .replace(/[`'"()[\]&]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
 
 function escapeHtml(str) {
-  return str
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
 
+function stripSplitChrome(md) {
+  // Remove the generated breadcrumb blockquote and trailing Previous/Next nav bar
+  // so our SPA renders native interactive breadcrumbs and pager cards cleanly.
+  let cleaned = md.replace(/\r\n/g, '\n');
+  cleaned = cleaned.replace(/^>\s*\*\*Part\s+\d+\s+of\s+\d+\*\*.*$/m, '');
+  cleaned = cleaned.replace(/\n---\s*\n\s*(?:\[← Previous:[^\n]+\]\([^)]+\)\s*\|\s*)?\[Chapter README\]\(README\.md\)(?:\s*\|\s*\[Next:[^\n]+\]\([^)]+\))?\s*$/m, '\n');
+  return cleaned.trim() + '\n';
+}
+
 function transformAlerts(md) {
-  // Convert GitHub-style alert blockquotes (> [!Tip], > [!Important], etc.) into styled callouts
   const lines = md.split('\n');
   const out = [];
   let i = 0;
@@ -153,14 +161,14 @@ function extractSummary(md) {
       if (para.length) break;
       continue;
     }
-    if (trimmed.startsWith('#') || trimmed.startsWith('>') || trimmed.startsWith('```')) {
+    if (trimmed.startsWith('#') || trimmed.startsWith('>') || trimmed.startsWith('```') || trimmed.startsWith('|')) {
       if (para.length) break;
       continue;
     }
     para.push(trimmed);
   }
   const raw = para.join(' ').replace(/[`*_]/g, '');
-  return raw.length > 165 ? raw.slice(0, 162).replace(/\s+\S*$/, '') + '…' : raw;
+  return raw.length > 175 ? raw.slice(0, 172).replace(/\s+\S*$/, '') + '…' : raw;
 }
 
 function extractTitle(md, fallback) {
@@ -190,9 +198,9 @@ async function copyDir(src, dest) {
 async function build() {
   console.log('Building dbt-101 Second Brain site...');
   await fs.rm(DIST_DIR, { recursive: true, force: true });
-  await fs.mkdir(path.join(DIST_DIR, 'data'), { recursive: true });
+  await fs.mkdir(path.join(DIST_DIR, 'data', 'chapters'), { recursive: true });
+  await fs.mkdir(path.join(DIST_DIR, 'data', 'topics'), { recursive: true });
 
-  // Copy static assets and source files
   await copyDir(PUBLIC_DIR, DIST_DIR);
   await fs.copyFile(path.join(SRC_DIR, 'index.html'), path.join(DIST_DIR, 'index.html'));
   await fs.copyFile(path.join(SRC_DIR, 'styles.css'), path.join(DIST_DIR, 'styles.css'));
@@ -206,6 +214,7 @@ async function build() {
 
   const modules = [];
   const allChapters = [];
+  const allTopics = [];
   let globalOrder = 0;
 
   for (const modEntry of moduleDirs) {
@@ -225,15 +234,15 @@ async function build() {
     const moduleChapters = [];
 
     for (const child of childEntries) {
-      let mdPath = null;
+      let fullMdPath = null;
       let fileBase = null;
-      let subTopics = [];
+      let topicFiles = [];
+      let readmeSummary = null;
 
       if (child.isFile() && child.name.endsWith('.md') && child.name.toLowerCase() !== 'readme.md') {
-        mdPath = path.join(modPath, child.name);
+        fullMdPath = path.join(modPath, child.name);
         fileBase = child.name.replace(/\.md$/i, '');
       } else if (child.isDirectory() && NUMBERED_RE.test(child.name)) {
-        // Supports split-chapter folder layout (if split_chapters.py was run)
         const folderPath = path.join(modPath, child.name);
         const subFiles = (await fs.readdir(folderPath, { withFileTypes: true }))
           .filter((s) => s.isFile() && s.name.endsWith('.md'))
@@ -241,31 +250,97 @@ async function build() {
 
         const original = subFiles.find((s) => s.name.replace(/\.md$/i, '') === child.name);
         const readme = subFiles.find((s) => s.name.toLowerCase() === 'readme.md');
+
+        if (readme) {
+          const readmeMd = await fs.readFile(path.join(folderPath, readme.name), 'utf-8');
+          readmeSummary = extractSummary(readmeMd);
+        }
+
+        topicFiles = subFiles
+          .filter((s) => s !== original && s.name.toLowerCase() !== 'readme.md')
+          .map((s) => ({
+            name: s.name,
+            path: path.join(folderPath, s.name),
+          }));
+
         const target = original || readme || subFiles[0];
         if (!target) continue;
 
-        mdPath = path.join(folderPath, target.name);
+        fullMdPath = path.join(folderPath, target.name);
         fileBase = child.name;
-        subTopics = subFiles
-          .filter((s) => s !== original && s.name.toLowerCase() !== 'readme.md')
-          .map((s) => s.name.replace(/\.md$/i, ''));
       } else {
         continue;
       }
 
-      const rawMd = await fs.readFile(mdPath, 'utf-8');
+      const rawFullMd = await fs.readFile(fullMdPath, 'utf-8');
       const cMatch = fileBase.match(NUMBERED_RE);
       const chNum = cMatch ? cMatch[1].padStart(2, '0') : String(globalOrder + 1).padStart(2, '0');
       const fallbackTitle = cMatch ? cMatch[2].trim() : fileBase;
-      const title = extractTitle(rawMd, fallbackTitle);
-      const slug = `${chNum}-${slugify(fallbackTitle)}`;
-      const summary = extractSummary(rawMd);
-      const readMinutes = estimateMinutes(rawMd);
-      const { html, headings } = extractHeadingsAndRender(rawMd);
+      const title = extractTitle(rawFullMd, fallbackTitle);
+      const chSlug = `${chNum}-${slugify(fallbackTitle)}`;
+      const summary = readmeSummary || extractSummary(rawFullMd);
+      const { html: fullHtml, headings: fullHeadings } = extractHeadingsAndRender(rawFullMd);
 
       globalOrder++;
+
+      // Build individual sub-topic JSON pages if split files exist
+      const topics = [];
+      if (topicFiles.length > 0) {
+        const topicOutDir = path.join(DIST_DIR, 'data', 'topics', chSlug);
+        await fs.mkdir(topicOutDir, { recursive: true });
+
+        for (let tIdx = 0; tIdx < topicFiles.length; tIdx++) {
+          const tf = topicFiles[tIdx];
+          const tfBase = tf.name.replace(/\.md$/i, '');
+          const tMatch = tfBase.match(NUMBERED_RE);
+          const tNum = tMatch ? tMatch[1].padStart(2, '0') : String(tIdx + 1).padStart(2, '0');
+          const tFallback = tMatch ? tMatch[2].trim() : tfBase;
+          const rawTopicMd = await fs.readFile(tf.path, 'utf-8');
+          const cleanedMd = stripSplitChrome(rawTopicMd);
+          const tTitle = extractTitle(cleanedMd, tFallback);
+          const tSlug = `${tNum}-${slugify(tFallback)}`;
+          const tSummary = extractSummary(cleanedMd);
+          const tMinutes = estimateMinutes(cleanedMd);
+          const { html: tHtml, headings: tHeadings } = extractHeadingsAndRender(cleanedMd);
+          const h2Covers = tHeadings.filter((h) => h.depth === 2).map((h) => h.text);
+
+          const topicMeta = {
+            id: tSlug,
+            key: `${chSlug}/${tSlug}`,
+            number: tNum,
+            order: tIdx + 1,
+            title: tTitle,
+            chapterId: chSlug,
+            chapterNumber: chNum,
+            chapterTitle: title,
+            chapterShortTitle: fallbackTitle,
+            moduleId: modSlug,
+            moduleNumber: modNum,
+            moduleName: modName,
+            summary: tSummary,
+            covers: h2Covers,
+            readMinutes: tMinutes,
+            sectionCount: h2Covers.length,
+            searchText: `${tTitle} ${fallbackTitle} ${modName} ${h2Covers.join(' ')} ${tSummary}`.toLowerCase(),
+          };
+
+          await fs.writeFile(
+            path.join(topicOutDir, `${tSlug}.json`),
+            JSON.stringify({ ...topicMeta, headings: tHeadings, html: tHtml }),
+            'utf-8'
+          );
+
+          topics.push(topicMeta);
+          allTopics.push(topicMeta);
+        }
+      }
+
+      const readMinutes = topics.length
+        ? topics.reduce((sum, t) => sum + t.readMinutes, 0)
+        : estimateMinutes(rawFullMd);
+
       const chapterMeta = {
-        id: slug,
+        id: chSlug,
         number: chNum,
         order: globalOrder,
         title,
@@ -275,21 +350,19 @@ async function build() {
         moduleName: modName,
         summary,
         readMinutes,
-        sectionCount: headings.filter((h) => h.depth === 2).length,
-        subTopics,
-        searchText: `${title} ${modName} ${headings.map((h) => h.text).join(' ')} ${summary}`.toLowerCase(),
+        sectionCount: fullHeadings.filter((h) => h.depth === 2).length,
+        topicCount: topics.length,
+        topics,
+        searchText: `${title} ${modName} ${fullHeadings.map((h) => h.text).join(' ')} ${summary}`.toLowerCase(),
       };
 
-      // Write individual chapter JSON for fast lazy loading
-      const chapterFull = {
-        ...chapterMeta,
-        headings,
-        html,
-      };
-      await fs.mkdir(path.join(DIST_DIR, 'data', 'chapters'), { recursive: true });
       await fs.writeFile(
-        path.join(DIST_DIR, 'data', 'chapters', `${slug}.json`),
-        JSON.stringify(chapterFull),
+        path.join(DIST_DIR, 'data', 'chapters', `${chSlug}.json`),
+        JSON.stringify({
+          ...chapterMeta,
+          headings: fullHeadings,
+          html: fullHtml,
+        }),
         'utf-8'
       );
 
@@ -304,6 +377,7 @@ async function build() {
       cover: meta.cover,
       tagline: meta.tagline,
       chapterCount: moduleChapters.length,
+      topicCount: moduleChapters.reduce((sum, c) => sum + c.topicCount, 0),
       totalMinutes: moduleChapters.reduce((sum, c) => sum + c.readMinutes, 0),
       chapters: moduleChapters.map((c) => c.id),
     });
@@ -316,10 +390,12 @@ async function build() {
     stats: {
       modules: modules.length,
       chapters: allChapters.length,
+      topics: allTopics.length,
       totalMinutes: allChapters.reduce((sum, c) => sum + c.readMinutes, 0),
     },
     modules,
     chapters: allChapters,
+    topics: allTopics,
   };
 
   await fs.writeFile(
@@ -329,7 +405,7 @@ async function build() {
   );
 
   console.log(
-    `Built ${modules.length} modules and ${allChapters.length} chapters into ${DIST_DIR}`
+    `Built ${modules.length} modules, ${allChapters.length} chapters, and ${allTopics.length} sub-topics into ${DIST_DIR}`
   );
 }
 
