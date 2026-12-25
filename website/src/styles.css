@@ -28,8 +28,8 @@
   --accent-amber: #d4a65a;
   --accent-amber-bg: rgba(212, 166, 90, 0.14);
 
-  /* Classic editorial pairing: Cormorant Garamond serif headings + Inter body */
-  --font-heading: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  /* Headings: Segoe UI; Body: Inter */
+  --font-heading: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
